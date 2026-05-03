@@ -1,0 +1,56 @@
+services:
+
+  gateway:
+    build: ./gateway
+    ports: [ "8000:8000" ]
+    environment:
+      - OPENSMILE_URL=http://audio-opensmile:8001
+      - VGGISH_URL=http://audio-vggish:8003
+      - OPENFACE_URL=http://visual-openface:8004
+      - DVLOG_TCN_URL=http://dvlog-tcn:8010
+      - MDD_ADFNET_URL=http://mdd-adfnet:8011
+      - REPORT_URL=http://report-agent:8020
+    depends_on:
+      - audio-opensmile
+      - audio-vggish
+      - visual-openface
+      - dvlog-tcn
+      - mdd-adfnet
+      - report-agent
+
+  audio-opensmile:
+    build: ./feature-extraction/opensmile
+    ports: [ "8001:8001" ]
+
+  audio-vggish:
+    build: ./feature-extraction/vggish
+    ports: [ "8003:8003" ]
+
+  visual-openface:
+    build: ./feature-extraction/openface
+    ports: [ "8004:8004" ]
+    environment:
+      - OPENFACE_BIN=/usr/local/bin/FeatureExtraction
+
+  dvlog-tcn:
+    build: ./inference/dvlog-tcn
+    ports: [ "8010:8010" ]
+
+  mdd-adfnet:
+    build: ./inference/mdd-adfnet
+    ports: [ "8011:8011" ]
+
+  report-agent:
+    build: ./report-agent
+    ports: [ "8020:8020" ]
+    env_file: .env
+
+  frontend:
+    build: ./frontend
+    ports: [ "8501:8501" ]
+    environment:
+      - GATEWAY_URL=http://gateway:8000
+    depends_on: [ gateway ]
+
+volumes:
+  shared_tmp:

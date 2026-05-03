@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>DepressionDemo — SeGCaTCT Fold 2</title>
+<style>
+  :root {
+    --bg: #0d1117; --surface: #161b22; --border: #30363d;
+    --accent: #7c3aed; --accent2: #06b6d4;
+    --green: #10b981; --yellow: #f59e0b; --red: #ef4444;
+    --text: #e6edf3; --muted: #8b949e;
+  }
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg); color: var(--text);
+    font-family: 'Inter', system-ui, sans-serif;
+    min-height: 100vh; display: flex; flex-direction: column; align-items: center;
+    padding: 2rem 1rem;
+  }
+
+  /* ── Header ── */
+  header { text-align: center; margin-bottom: 2.5rem; }
+  header h1 { font-size: 2rem; font-weight: 700; letter-spacing: -0.5px;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+  header p { color: var(--muted); margin-top: .4rem; font-size: .9rem; }
+
+  /* ── Card ── */
+  .card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 14px; padding: 1.8rem 2rem;
+    width: 100%; max-width: 720px; margin-bottom: 1.5rem;
+  }
+  .card-title { font-size: .75rem; font-weight: 600; letter-spacing: .08em;
+    text-transform: uppercase; color: var(--muted); margin-bottom: 1rem; }
+
+  /* ── Drop zone ── */
+  #drop-zone {
+    border: 2px dashed var(--border); border-radius: 10px;
+    padding: 3rem 2rem; text-align: center; cursor: pointer;
+    transition: border-color .2s, background .2s;
+  }
+  #drop-zone:hover, #drop-zone.drag-over {
+    border-color: var(--accent); background: rgba(124,58,237,.07);
+  }
+  #drop-zone .icon { font-size: 2.5rem; margin-bottom: .6rem; }
+  #drop-zone p { color: var(--muted); font-size: .9rem; }
+  #drop-zone strong { color: var(--text); }
+  #file-input { display: none; }
+
+  /* ── Button ── */
+  .btn {
+    display: inline-block; padding: .65rem 1.5rem; border-radius: 8px;
+    font-size: .9rem; font-weight: 600; cursor: pointer; border: none;
+    transition: opacity .2s, transform .1s;
+  }
+  .btn:active { transform: scale(.97); }
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
+  .btn-primary { background: linear-gradient(135deg,var(--accent),var(--accent2)); color: #fff; }
+  .btn-full { width: 100%; margin-top: 1.2rem; }
+
+  /* ── Agent pipeline ── */
+  #pipeline { display: none; }
+  .agent-row {
+    display: flex; align-items: center; gap: .9rem;
+    padding: .7rem 0; border-bottom: 1px solid var(--border);
+  }
+  .agent-row:last-child { border-bottom: none; }
+  .agent-icon {
+    width: 38px; height: 38px; border-radius: 10px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 1.1rem; flex-shrink: 0;
+    background: rgba(255,255,255,.05);
+  }
+  .agent-icon.running { background: rgba(124,58,237,.2); animation: pulse 1.2s infinite; }
+  .agent-icon.done    { background: rgba(16,185,129,.15); }
+  .agent-icon.error   { background: rgba(239,68,68,.15); }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.5} }
+  .agent-label { font-size: .88rem; font-weight: 600; flex: 1; }
+  .agent-msg   { font-size: .78rem; color: var(--muted); flex: 2; }
+  .agent-badge {
+    font-size: .72rem; padding: .2rem .6rem; border-radius: 99px; font-weight: 600;
+  }
+  .badge-wait    { background: rgba(255,255,255,.06); color: var(--muted); }
+  .badge-running { background: rgba(124,58,237,.25); color: #c4b5fd; }
+  .badge-done    { background: rgba(16,185,129,.2); color: #34d399; }
+  .badge-error   { background: rgba(239,68,68,.2); color: #f87171; }
+
+  /* ── Gauge ── */
+  #result-panel { display: none; }
+  .gauge-wrap { display: flex; flex-direction: column; align-items: center; margin: 1.2rem 0; }
+  .gauge-svg { overflow: visible; }
+  .gauge-track { fill: none; stroke: var(--border); stroke-width: 14; stroke-linecap: round; }
+  .gauge-fill  { fill: none; stroke-width: 14; stroke-linecap: round;
+                  stroke-dasharray: 251.3; stroke-dashoffset: 251.3;
+                  transition: stroke-dashoffset 1.2s cubic-bezier(.4,0,.2,1), stroke .4s; }
+  .gauge-label { text-anchor: middle; fill: var(--text); font-size: 2rem; font-weight: 700; }
+  .gauge-sub   { text-anchor: middle; fill: var(--muted); font-size: .75rem; }
+
+  /* ── Verdict ── */
+  .verdict {
+    border-radius: 10px; padding: 1rem 1.2rem; margin: .8rem 0;
+    display: flex; align-items: center; gap: .8rem; font-weight: 600;
+  }
+  .verdict-low    { background: rgba(16,185,129,.12); border: 1px solid rgba(16,185,129,.3); }
+  .verdict-medium { background: rgba(245,158,11,.12); border: 1px solid rgba(245,158,11,.3); }
+  .verdict-high   { background: rgba(239,68,68,.12);  border: 1px solid rgba(239,68,68,.3); }
+
+  /* ── Wellness tips ── */
+  .tips-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px,1fr));
+                gap: .8rem; margin-top: .8rem; }
+  .tip-card {
+    background: rgba(255,255,255,.03); border: 1px solid var(--border);
+    border-radius: 10px; padding: .9rem 1rem;
+  }
+  .tip-card .tip-icon  { font-size: 1.4rem; margin-bottom: .4rem; }
+  .tip-card .tip-title { font-size: .85rem; font-weight: 600; margin-bottom: .25rem; }
+  .tip-card .tip-desc  { font-size: .77rem; color: var(--muted); line-height: 1.45; }
+
+  /* ── Misc ── */
+  .tag { display: inline-block; font-size: .72rem; padding: .15rem .5rem;
+         border-radius: 4px; font-weight: 500;
+         background: rgba(124,58,237,.2); color: #c4b5fd; }
+  #file-name { font-size: .82rem; color: var(--muted); margin-top: .6rem; text-align: center; }
+  .separator { border: none; border-top: 1px solid var(--border); margin: 1rem 0; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>🧠 DepressionDemo</h1>
+  <p>SeGCaTCT Fold-2 &nbsp;·&nbsp; Multimodal depression screening from video</p>
+</header>
+
+<!-- Upload card -->
+<div class="card">
+  <div class="card-title">Upload Video</div>
+  <div id="drop-zone" onclick="document.getElementById('file-input').click()">
+    <div class="icon">🎥</div>
+    <p><strong>Click or drag a video file here</strong><br>MP4, MOV, AVI, WebM supported</p>
+  </div>
+  <input type="file" id="file-input" accept="video/*"/>
+  <div id="file-name"></div>
+  <button id="run-btn" class="btn btn-primary btn-full" disabled onclick="startPipeline()">
+    Run Analysis
+  </button>
+</div>
+
+<!-- Pipeline status -->
+<div class="card" id="pipeline">
+  <div class="card-title">Pipeline — Agent Status</div>
+  <div id="agent-list">
+    <!-- populated by JS -->
+  </div>
+</div>
+
+<!-- Result panel -->
+<div class="card" id="result-panel">
+  <div class="card-title">Result</div>
+  <div class="gauge-wrap">
+    <svg class="gauge-svg" width="180" height="110" viewBox="0 0 180 110">
+      <path class="gauge-track" d="M 20 100 A 70 70 0 0 1 160 100"/>
+      <path class="gauge-fill" id="gauge-path" d="M 20 100 A 70 70 0 0 1 160 100"/>
+      <text class="gauge-label" id="gauge-pct" x="90" y="95">—</text>
+      <text class="gauge-sub"   id="gauge-sub" x="90" y="110">P(depression)</text>
+    </svg>
+  </div>
+  <div id="verdict-box"></div>
+  <hr class="separator"/>
+  <div class="card-title">Wellness Recommendations</div>
+  <div id="wellness-msg" style="font-size:.88rem;color:var(--muted);margin-bottom:.6rem;"></div>
+  <div class="tips-grid" id="tips-grid"></div>
+</div>
+
+<script>
+const AGENTS = [
+  { id: "audio_agent",   label: "Audio Agent",   icon: "🎙️", desc: "eGeMAPS LLD via OpenSMILE" },
+  { id: "vision_agent",  label: "Vision Agent",  icon: "👁️",  desc: "2D landmarks via OpenFace" },
+  { id: "model_agent",   label: "Model Agent",   icon: "🧠", desc: "SeGCaTCT Fold-2 inference"  },
+  { id: "wellness_agent",label: "Wellness Agent",icon: "🌿", desc: "Personalised recommendations"},
+];
+
+let selectedFile = null;
+let jobId        = null;
+
+// ── Build agent rows ──────────────────────────────────────────────────────────
+function buildAgentList() {
+  const list = document.getElementById("agent-list");
+  list.innerHTML = "";
+  AGENTS.forEach(a => {
+    list.innerHTML += `
+      <div class="agent-row" id="row-${a.id}">
+        <div class="agent-icon" id="icon-${a.id}">${a.icon}</div>
+        <div style="flex:1">
+          <div class="agent-label">${a.label} <span class="tag">${a.desc}</span></div>
+          <div class="agent-msg" id="msg-${a.id}">Waiting…</div>
+        </div>
+        <span class="agent-badge badge-wait" id="badge-${a.id}">wait</span>
+      </div>`;
+  });
+}
+
+// ── File handling ─────────────────────────────────────────────────────────────
+document.getElementById("file-input").addEventListener("change", e => {
+  selectedFile = e.target.files[0];
+  if (selectedFile) {
+    document.getElementById("file-name").textContent = `📎  ${selectedFile.name}`;
+    document.getElementById("run-btn").disabled = false;
+  }
+});
+
+const dropZone = document.getElementById("drop-zone");
+dropZone.addEventListener("dragover",  e => { e.preventDefault(); dropZone.classList.add("drag-over"); });
+dropZone.addEventListener("dragleave", () => dropZone.classList.remove("drag-over"));
+dropZone.addEventListener("drop", e => {
+  e.preventDefault(); dropZone.classList.remove("drag-over");
+  selectedFile = e.dataTransfer.files[0];
+  if (selectedFile) {
+    document.getElementById("file-name").textContent = `📎  ${selectedFile.name}`;
+    document.getElementById("run-btn").disabled = false;
+    document.getElementById("file-input").files = e.dataTransfer.files;
+  }
+});
+
+// ── Start pipeline ────────────────────────────────────────────────────────────
+async function startPipeline() {
+  if (!selectedFile) return;
+
+  document.getElementById("run-btn").disabled = true;
+  document.getElementById("pipeline").style.display = "block";
+  document.getElementById("result-panel").style.display = "none";
+  buildAgentList();
+
+  // Upload
+  const fd = new FormData();
+  fd.append("file", selectedFile);
+  const up = await fetch("/upload", { method: "POST", body: fd });
+  const { job_id } = await up.json();
+  jobId = job_id;
+
+  // SSE stream
+  const sse = new EventSource(`/run/${job_id}`);
+
+  sse.addEventListener("start", e => {
+    const d = JSON.parse(e.data);
+    setAgent(d.agent, "running", d.msg, "running");
+  });
+
+  sse.addEventListener("done", e => {
+    const d = JSON.parse(e.data);
+    setAgent(d.agent, "done", d.msg, "done");
+  });
+
+  sse.addEventListener("error", e => {
+    const d = JSON.parse(e.data);
+    setAgent(d.agent, "error", "ERROR: " + d.msg, "error");
+  });
+
+  sse.addEventListener("complete", e => {
+    const d = JSON.parse(e.data);
+    sse.close();
+    document.getElementById("run-btn").disabled = false;
+    showResult(d.prob, d.label, d.wellness);
+  });
+
+  sse.onerror = () => sse.close();
+}
+
+function setAgent(agentId, iconState, msg, badgeState) {
+  const ic = document.getElementById("icon-" + agentId);
+  const mg = document.getElementById("msg-"  + agentId);
+  const bd = document.getElementById("badge-"+ agentId);
+  if (ic) { ic.className = "agent-icon " + iconState; }
+  if (mg) mg.textContent = msg;
+  if (bd) { bd.className = `agent-badge badge-${badgeState}`; bd.textContent = badgeState; }
+}
+
+// ── Result panel ──────────────────────────────────────────────────────────────
+function showResult(prob, label, wellness) {
+  document.getElementById("result-panel").style.display = "block";
+
+  // Gauge
+  const pct   = Math.round(prob * 100);
+  const total = 251.3;
+  const offset = total - (total * prob);
+  const path  = document.getElementById("gauge-path");
+  path.style.strokeDashoffset = offset;
+  path.style.stroke = prob < 0.35 ? "#10b981" : prob < 0.55 ? "#f59e0b" : "#ef4444";
+  document.getElementById("gauge-pct").textContent = pct + "%";
+
+  // Verdict
+  const vbox = document.getElementById("verdict-box");
+  if (prob < 0.35) {
+    vbox.innerHTML = `<div class="verdict verdict-low">✅ <span>Low risk of depression — ${pct}% probability</span></div>`;
+  } else if (prob < 0.60) {
+    vbox.innerHTML = `<div class="verdict verdict-medium">⚠️ <span>Moderate indicators detected — ${pct}% probability. Consider speaking with a professional.</span></div>`;
+  } else {
+    vbox.innerHTML = `<div class="verdict verdict-high">🔴 <span>High depression indicators — ${pct}% probability. Please consult a healthcare professional.</span></div>`;
+  }
+
+  // Wellness
+  document.getElementById("wellness-msg").textContent = wellness.message || "";
+  const grid = document.getElementById("tips-grid");
+  grid.innerHTML = "";
+  (wellness.tips || []).forEach(tip => {
+    grid.innerHTML += `
+      <div class="tip-card">
+        <div class="tip-icon">${tip.icon}</div>
+        <div class="tip-title">${tip.title}</div>
+        <div class="tip-desc">${tip.description}</div>
+      </div>`;
+  });
+
+  document.getElementById("result-panel").scrollIntoView({ behavior: "smooth" });
+}
+</script>
+</body>
+</html>

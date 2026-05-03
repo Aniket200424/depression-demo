@@ -1,0 +1,9 @@
+fastapi
+uvicorn
+torch
+torchvggish
+soundfile
+resampy
+librosa
+numpy
+python-multipart   # needed for FastAPI UploadFile

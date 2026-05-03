@@ -1,0 +1,5 @@
+# Place fold2_best.pt here before running docker compose up
+# Accepted formats:
+#   - raw state_dict  (torch.save(model.state_dict(), path))
+#   - {'model_state': ...}   from train_fold2()
+#   - {'best_state': ...}    from save_checkpoint()

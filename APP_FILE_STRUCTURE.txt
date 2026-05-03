@@ -1,0 +1,193 @@
+depression-screening/
+│
+├── docker-compose.yml
+├── .env                                    # GROQ_API_KEY=gsk_xxx
+│
+├── frontend/                               # Streamlit UI (port 8501)
+│   ├── Dockerfile
+│   ├── requirements.txt
+│   └── app.py                              # FROM: demo zip → frontend/app.py
+│
+├── gateway/                                # FastAPI orchestrator (port 8000)
+│   ├── Dockerfile
+│   ├── requirements.txt
+│   └── main.py                             # FROM: demo zip → gateway/main.py
+│
+├── feature-extraction/
+│   │
+│   ├── opensmile/                          # Port 8001 → (T, 25) eGeMAPS LLDs
+│   │   ├── Dockerfile
+│   │   ├── requirements.txt
+│   │   └── main.py                         # YOUR EXISTING DOCKER AGENT CODE
+│   │                                       # Output: {"features": [[25 floats], ...], "shape": [T, 25]}
+│   │
+│   ├── vggish/                             # Port 8002 → (T, 128) VGGish embeddings
+│   │   ├── Dockerfile
+│   │   ├── requirements.txt
+│   │   └── main.py                         # YOUR EXISTING DOCKER AGENT CODE
+│   │                                       # Output: {"features": [[128 floats], ...], "shape": [T, 128]}
+│   │
+│   └── openface/                           # Port 8003 → full OpenFace CSV
+│       ├── Dockerfile                      # YOUR EXISTING DOCKER AGENT CODE
+│       ├── requirements.txt
+│       └── main.py                         # Output: {"landmarks": [[136 floats], ...],
+│                                           #          "au_pose_gaze": [[45 floats], ...],
+│                                           #          "shape_landmarks": [T, 136],
+│                                           #          "shape_apg": [T, 45]}
+│                                           #
+│                                           # KEY: one OpenFace run, two column selections:
+│                                           #   landmarks = x_0..x_67 + y_0..y_67 (136 cols) → for TCN
+│                                           #   au_pose_gaze = AU01_r..AU45_r + AU01_c..AU45_c
+│                                           #                  + pose_Tx..pose_Rz + gaze_0_x..gaze_1_x
+│                                           #                  (45 cols) → for MDD
+│
+├── inference/
+│   │
+│   ├── dvlog-tcn/                          # Port 8010
+│   │   ├── Dockerfile
+│   │   ├── requirements.txt                # fastapi, uvicorn, torch, numpy
+│   │   ├── main.py                         # FROM: demo zip → inference/dvlog-tcn/main.py
+│   │   ├── model.py                        # SEE BELOW: what to copy from NB1
+│   │   └── weights/
+│   │       ├── tcn_fold0.pt                # FROM: Kaggle /kaggle/working/
+│   │       ├── tcn_fold1.pt                # FROM: Kaggle /kaggle/working/
+│   │       └── tcn_fold2.pt                # FROM: Kaggle /kaggle/working/
+│   │
+│   └── mdd-adfnet/                         # Port 8011
+│       ├── Dockerfile
+│       ├── requirements.txt                # fastapi, uvicorn, torch, numpy, pandas
+│       ├── main.py                         # SEE BELOW: what to copy from MDD notebook
+│       ├── model.py                        # SEE BELOW: what to copy from MDD notebook
+│       └── weights/
+│           ├── fold_0_best.pt              # FROM: your MDD training
+│           ├── fold_1_best.pt
+│           ├── ...
+│           └── fold_9_best.pt              # MDD uses 10-fold CV
+│
+├── report-agent/                           # Port 8020
+│   ├── Dockerfile
+│   ├── requirements.txt
+│   └── main.py                             # FROM: demo zip → report-agent/main.py
+│
+└── shared/
+    └── constants.py
+
+
+# ═══════════════════════════════════════════════════════════════
+#  WHAT TO COPY FROM EACH NOTEBOOK
+# ═══════════════════════════════════════════════════════════════
+
+# ── inference/dvlog-tcn/model.py ──────────────────────────────
+# Copy these classes from Notebook 1 (depression_nb1_top3.ipynb):
+#
+# From Cell 7 (SeGCaTCT):
+#   - TemporalPyramidPooling      (used by TCN for pooling)
+#
+# From Cell 11 (TCN):
+#   - CausalConv1d
+#   - TCNResidualBlock
+#   - TCN                          (the main model class)
+#
+# That's it. 4 classes total. Remove all sanity-check code at the bottom.
+# Add these imports at the top of model.py:
+#
+#   import math
+#   import torch
+#   import torch.nn as nn
+#   import torch.nn.functional as F
+
+
+# ── inference/mdd-adfnet/model.py ─────────────────────────────
+# Copy these classes from MDD notebook (mddwalachalgya.ipynb):
+#
+# From Cell 10 (Building Blocks):
+#   - DropPath
+#   - MultiScaleTemporalEncoder
+#   - AsymmetricCrossModalAttention
+#   - AdaptiveModalGate
+#   - TemporalPyramidPooling
+#
+# From Cell 10 (continued — the main model):
+#   - ADFNet                       (the main model class)
+#
+# Add these imports at the top:
+#   import math
+#   import torch
+#   import torch.nn as nn
+#   import torch.nn.functional as F
+
+
+# ── inference/mdd-adfnet/main.py ──────────────────────────────
+# Same pattern as dvlog-tcn/main.py but with these differences:
+#
+#   A_DIM = 128          # VGGish (not 25)
+#   V_DIM = 45           # OpenFace AU+pose+gaze (not 136)
+#   MAX_LEN = 512        # MDD uses 512 (not 300)
+#   N_FOLDS = 10         # MDD uses 10-fold CV (not 3)
+#
+# Preprocessing must match MDD notebook's Cell 8 (fit_scalers):
+#   - StandardScaler fitted on training data
+#   - You need to save the scaler during training and load it here
+#   - OR apply per-sample z-normalization like the TCN does
+
+
+# ═══════════════════════════════════════════════════════════════
+#  OPENFACE COLUMN MAPPING (the critical detail)
+# ═══════════════════════════════════════════════════════════════
+
+# Your single OpenFace agent extracts EVERYTHING from each frame.
+# The gateway then splits columns for each model:
+
+# FOR TCN (D-Vlog) — 136 dims:
+LANDMARK_COLS = [f'x_{i}' for i in range(68)] + [f'y_{i}' for i in range(68)]
+# → select these 136 columns from OpenFace CSV
+
+# FOR MDD (LMVD) — 45 dims:
+AU_COLS = ['AU01_r','AU02_r','AU04_r','AU05_r','AU06_r','AU07_r','AU09_r',
+           'AU10_r','AU12_r','AU14_r','AU15_r','AU17_r','AU20_r','AU23_r',
+           'AU25_r','AU26_r','AU45_r',
+           'AU01_c','AU02_c','AU04_c','AU05_c','AU06_c','AU07_c','AU09_c',
+           'AU10_c','AU12_c','AU14_c','AU15_c','AU17_c','AU20_c','AU23_c',
+           'AU25_c','AU26_c','AU28_c','AU45_c']      # 35 cols
+POSE_COLS = ['pose_Tx','pose_Ty','pose_Tz','pose_Rx','pose_Ry','pose_Rz']  # 6 cols
+GAZE_COLS = ['gaze_0_x','gaze_0_y','gaze_0_z','gaze_1_x']                  # 4 cols
+# Total: 35 + 6 + 4 = 45 cols
+
+
+# ═══════════════════════════════════════════════════════════════
+#  UPDATED DOCKER-COMPOSE (3 extractors instead of 4)
+# ═══════════════════════════════════════════════════════════════
+
+# Since both models use OpenFace (just different columns),
+# you only need 3 feature extraction containers:
+#   1. opensmile  (port 8001) → 25 LLDs for TCN
+#   2. vggish     (port 8002) → 128 dims for MDD  
+#   3. openface   (port 8003) → 136 landmarks for TCN + 45 AU/pose/gaze for MDD
+#
+# The gateway calls openface ONCE, gets both column sets back,
+# and routes them to the right inference service.
+
+
+# ═══════════════════════════════════════════════════════════════
+#  UPDATED DATA FLOW
+# ═══════════════════════════════════════════════════════════════
+#
+#  User uploads video
+#       │
+#       ▼
+#  Gateway splits audio + video tracks (ffmpeg)
+#       │
+#       ├──→ opensmile (:8001) ──→ (T, 25)          ─┐
+#       │                                             ├──→ dvlog-tcn (:8010)
+#       ├──→ openface (:8003) ──→ landmarks (T, 136) ─┘
+#       │                    └──→ au_pose_gaze (T, 45) ─┐
+#       │                                               ├──→ mdd-adfnet (:8011)
+#       └──→ vggish (:8002)  ──→ (T, 128)             ─┘
+#
+#       Gateway combines both inference results
+#       │
+#       ▼
+#  report-agent (:8020) → AI clinical summary
+#       │
+#       ▼
+#  Frontend displays side-by-side results
